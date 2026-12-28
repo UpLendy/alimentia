@@ -320,8 +320,14 @@ export interface NewScheduledEventInput {
 
 export type NonConformitySeverity = "baja" | "media" | "alta";
 export type NonConformityStatus = "abierta" | "en_proceso" | "cerrada";
-export type NonConformitySourceType = "manual" | "formato" | "auditoria";
+// "pqrs" = petición/queja/reclamo/sugerencia de cliente; "proceso" = hallazgo
+// detectado dentro de un proceso interno (no desde un formato ni auditoría).
+export type NonConformitySourceType = "manual" | "formato" | "auditoria" | "pqrs" | "proceso";
 export type ContaminationType = "fisica" | "quimica" | "biologica";
+// AC = acción correctiva (reactiva, hay un hallazgo ya ocurrido). AP = acción
+// preventiva (proactiva, busca evitar que el hallazgo llegue a ocurrir).
+export type NonConformityType = "AC" | "AP";
+export type FollowUpStatus = "cumplido" | "no_cumplido";
 
 export interface NonConformity {
   id: string;
@@ -332,7 +338,13 @@ export interface NonConformity {
   description: string;
   severity: NonConformitySeverity;
   contaminationType: ContaminationType | null;
+  type: NonConformityType;
   correctiveAction: string | null;
+  rootCauseAnalysis: string | null;
+  followUpNotes: string | null;
+  followUpStatus: FollowUpStatus | null;
+  effectivenessVerified: boolean | null;
+  effectivenessNotes: string | null;
   responsibleUserId: string | null;
   dueDate: string | null;
   status: NonConformityStatus;
@@ -344,18 +356,33 @@ export interface NonConformity {
 
 export interface NewNonConformityInput {
   sedeId: string;
-  // "formato" queda listo para cuando un formato diario con hallazgos
-  // negativos pueda originar una no conformidad automáticamente; por ahora
-  // el formulario solo crea "manual".
   sourceType?: NonConformitySourceType;
   sourceReferenceId?: string;
   description: string;
   severity?: NonConformitySeverity;
   contaminationType?: ContaminationType | null;
+  // Default "AC" en el backend: la mayoría de hallazgos son reactivos; "AP"
+  // se usa para acciones preventivas planeadas de antemano.
+  type?: NonConformityType;
   correctiveAction?: string;
+  rootCauseAnalysis?: string;
+  followUpNotes?: string;
+  followUpStatus?: FollowUpStatus;
   responsibleUserId?: string;
   dueDate?: string;
   evidenceFileUrl?: string;
+}
+
+// Body de PATCH /non-conformities/:id/close. La verificación de efectividad
+// se registra típicamente en este mismo paso, junto con lo que falte de
+// análisis de causa y seguimiento.
+export interface CloseNonConformityInput {
+  correctiveAction?: string;
+  rootCauseAnalysis?: string;
+  followUpNotes?: string;
+  followUpStatus?: FollowUpStatus;
+  effectivenessVerified?: boolean;
+  effectivenessNotes?: string;
 }
 
 export type IncidentSeverity = "baja" | "media" | "alta";

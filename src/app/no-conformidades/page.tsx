@@ -16,7 +16,11 @@ import {
   type NonConformity,
   type NonConformitySeverity,
   type NonConformityStatus,
+  type NonConformitySourceType,
+  type NonConformityType,
+  type FollowUpStatus,
   type NewNonConformityInput,
+  type CloseNonConformityInput,
   type ContaminationType,
   type ValidationErrorDetail,
 } from "@/lib/api";
@@ -53,6 +57,29 @@ const CONTAMINATION_TYPE_LABEL: Record<ContaminationType, string> = {
   biologica: "Biológica",
 };
 
+const SOURCE_TYPE_LABEL: Record<NonConformitySourceType, string> = {
+  manual: "Manual",
+  formato: "Formato diario",
+  auditoria: "Auditoría",
+  pqrs: "PQRS (cliente)",
+  proceso: "Hallazgo de proceso",
+};
+
+const NC_TYPE_LABEL: Record<NonConformityType, string> = {
+  AC: "AC — Acción correctiva",
+  AP: "AP — Acción preventiva",
+};
+
+const NC_TYPE_STYLE: Record<NonConformityType, string> = {
+  AC: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400",
+  AP: "bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400",
+};
+
+const FOLLOW_UP_STATUS_LABEL: Record<FollowUpStatus, string> = {
+  cumplido: "Cumplido",
+  no_cumplido: "No cumplido",
+};
+
 type FilterTab = "todas" | "abiertas" | "cerradas";
 
 function formatDate(iso: string | null): string {
@@ -72,6 +99,26 @@ function NonConformityRowSkeleton() {
   );
 }
 
+interface CloseFormState {
+  correctiveAction: string;
+  rootCauseAnalysis: string;
+  followUpNotes: string;
+  followUpStatus: FollowUpStatus | "";
+  effectivenessVerified: boolean | "";
+  effectivenessNotes: string;
+}
+
+function emptyCloseForm(item: NonConformity): CloseFormState {
+  return {
+    correctiveAction: item.correctiveAction ?? "",
+    rootCauseAnalysis: item.rootCauseAnalysis ?? "",
+    followUpNotes: item.followUpNotes ?? "",
+    followUpStatus: item.followUpStatus ?? "",
+    effectivenessVerified: item.effectivenessVerified ?? "",
+    effectivenessNotes: item.effectivenessNotes ?? "",
+  };
+}
+
 export default function NoConformidades() {
   const { user } = useAuth();
   const { sedes, sedesError, sedeId, setSedeId, showSedeSelector } = useSedes();
@@ -81,23 +128,24 @@ export default function NoConformidades() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterTab>("todas");
 
-  // Formulario de creación (manual). El backend ya acepta sourceType
-  // "formato" con sourceReferenceId para cuando un formato diario con
-  // hallazgos negativos pueda originar una no conformidad automáticamente;
-  // este formulario solo cubre el alta manual por ahora.
+  // Formulario de creación.
   const [showForm, setShowForm] = useState(false);
   const [description, setDescription] = useState("");
   const [severity, setSeverity] = useState<NonConformitySeverity>("media");
   const [contaminationType, setContaminationType] = useState<ContaminationType | "">("");
+  const [sourceType, setSourceType] = useState<NonConformitySourceType>("manual");
+  const [ncType, setNcType] = useState<NonConformityType>("AC");
+  const [rootCauseAnalysis, setRootCauseAnalysis] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [validationDetails, setValidationDetails] = useState<ValidationErrorDetail[] | null>(null);
 
   // Cierre de una no conformidad (PATCH /non-conformities/:id/close): exige
-  // acción correctiva no vacía, validado en el backend.
+  // acción correctiva no vacía; además permite completar análisis de causa,
+  // seguimiento y verificación de efectividad en el mismo paso.
   const [closingId, setClosingId] = useState<string | null>(null);
-  const [correctiveAction, setCorrectiveAction] = useState("");
+  const [closeForm, setCloseForm] = useState<CloseFormState | null>(null);
   const [isClosing, setIsClosing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
 
@@ -150,10 +198,12 @@ export default function NoConformidades() {
     try {
       const input: NewNonConformityInput = {
         sedeId,
-        sourceType: "manual",
+        sourceType,
         description,
         severity,
         contaminationType: contaminationType || undefined,
+        type: ncType,
+        rootCauseAnalysis: rootCauseAnalysis || undefined,
         responsibleUserId: user?.id,
         dueDate: dueDate || undefined,
       };
@@ -162,6 +212,9 @@ export default function NoConformidades() {
       setDescription("");
       setSeverity("media");
       setContaminationType("");
+      setSourceType("manual");
+      setNcType("AC");
+      setRootCauseAnalysis("");
       setDueDate("");
       setShowForm(false);
     } catch (err) {
@@ -178,27 +231,59 @@ export default function NoConformidades() {
 
   const startClosing = (item: NonConformity) => {
     setClosingId(item.id);
-    setCorrectiveAction(item.correctiveAction ?? "");
+    setCloseForm(emptyCloseForm(item));
     setCloseError(null);
   };
 
   const cancelClosing = () => {
     setClosingId(null);
-    setCorrectiveAction("");
+    setCloseForm(null);
     setCloseError(null);
   };
 
+  const updateCloseForm = <K extends keyof CloseFormState>(field: K, value: CloseFormState[K]) => {
+    setCloseForm((prev) => (prev ? { ...prev, [field]: value } : prev));
+  };
+
   const handleClose = async (id: string) => {
+    if (!closeForm) return;
+
+    if (!closeForm.correctiveAction.trim()) {
+      setCloseError("Debes registrar la acción correctiva antes de cerrar.");
+      return;
+    }
+    // Guía hacia una verificación de efectividad completa: si se marca
+    // "no cumplido" en el seguimiento, no debería declararse efectiva sin
+    // explicar por qué.
+    if (
+      closeForm.followUpStatus === "no_cumplido" &&
+      closeForm.effectivenessVerified === true &&
+      !closeForm.effectivenessNotes.trim()
+    ) {
+      setCloseError(
+        "El seguimiento quedó en 'No cumplido': explica en las notas de efectividad por qué igual se considera verificada, o desmarca la verificación.",
+      );
+      return;
+    }
+
     setIsClosing(true);
     setCloseError(null);
     try {
+      const body: CloseNonConformityInput = {
+        correctiveAction: closeForm.correctiveAction,
+        rootCauseAnalysis: closeForm.rootCauseAnalysis || undefined,
+        followUpNotes: closeForm.followUpNotes || undefined,
+        followUpStatus: closeForm.followUpStatus || undefined,
+        effectivenessVerified: closeForm.effectivenessVerified === "" ? undefined : closeForm.effectivenessVerified,
+        effectivenessNotes: closeForm.effectivenessNotes || undefined,
+      };
       const { nonConformity } = await api.patch<{ nonConformity: NonConformity }>(
         `/non-conformities/${id}/close`,
-        { correctiveAction },
+        body,
       );
       setItems((prev) => (prev ?? []).map((i) => (i.id === id ? nonConformity : i)));
       setClosingId(null);
-      setCorrectiveAction("");
+      setCloseForm(null);
     } catch (err) {
       setCloseError(err instanceof ApiError ? err.message : "No se pudo cerrar la no conformidad.");
     } finally {
@@ -217,7 +302,7 @@ export default function NoConformidades() {
             No Conformidades
           </h1>
           <p className="text-slate-500 dark:text-slate-400 mt-2">
-            Gestión de hallazgos, acciones correctivas y cierre (CAPA).
+            Gestión de hallazgos, acciones correctivas/preventivas y cierre (CAPA).
           </p>
         </div>
         <button
@@ -275,7 +360,31 @@ export default function NoConformidades() {
             />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Tipo</label>
+              <select
+                value={ncType}
+                onChange={(e) => setNcType(e.target.value as NonConformityType)}
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-4 py-2 text-sm outline-none focus:ring-2 focus:ring-red-500 transition-all"
+              >
+                <option value="AC">AC — Acción correctiva</option>
+                <option value="AP">AP — Acción preventiva</option>
+              </select>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Origen</label>
+              <select
+                value={sourceType}
+                onChange={(e) => setSourceType(e.target.value as NonConformitySourceType)}
+                className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-4 py-2 text-sm outline-none focus:ring-2 focus:ring-red-500 transition-all"
+              >
+                <option value="manual">Manual</option>
+                <option value="pqrs">PQRS (cliente)</option>
+                <option value="proceso">Hallazgo de proceso</option>
+                <option value="auditoria">Auditoría</option>
+              </select>
+            </div>
             <div className="space-y-2">
               <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Severidad</label>
               <select
@@ -288,6 +397,9 @@ export default function NoConformidades() {
                 <option value="alta">Alta</option>
               </select>
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="space-y-2">
               <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Tipo de contaminación (opcional)</label>
               <select
@@ -319,6 +431,19 @@ export default function NoConformidades() {
                 className="w-full bg-slate-100 dark:bg-slate-800/50 border border-border rounded-lg px-4 py-2 text-sm text-slate-600 dark:text-slate-400 outline-none cursor-not-allowed"
               />
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              Análisis de causa raíz (opcional)
+            </label>
+            <textarea
+              rows={2}
+              value={rootCauseAnalysis}
+              onChange={(e) => setRootCauseAnalysis(e.target.value)}
+              placeholder="Ej: espina de pescado / 5 porqués — causa identificada..."
+              className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-4 py-2 text-sm outline-none focus:ring-2 focus:ring-red-500 transition-all resize-none"
+            />
           </div>
 
           {formError && (
@@ -400,6 +525,8 @@ export default function NoConformidades() {
             <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400">
               <tr>
                 <th className="px-6 py-4 font-medium">Descripción</th>
+                <th className="px-6 py-4 font-medium">Tipo</th>
+                <th className="px-6 py-4 font-medium">Origen</th>
                 <th className="px-6 py-4 font-medium">Severidad</th>
                 <th className="px-6 py-4 font-medium">Estado</th>
                 <th className="px-6 py-4 font-medium">Registrada</th>
@@ -415,7 +542,7 @@ export default function NoConformidades() {
                 </>
               ) : visible.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-10 text-center text-slate-500 dark:text-slate-400">
+                  <td colSpan={7} className="px-6 py-10 text-center text-slate-500 dark:text-slate-400">
                     No hay no conformidades para mostrar.
                   </td>
                 </tr>
@@ -429,11 +556,45 @@ export default function NoConformidades() {
                           Contaminación: {CONTAMINATION_TYPE_LABEL[item.contaminationType]}
                         </div>
                       )}
-                      {item.correctiveAction && (
+                      {item.rootCauseAnalysis && (
                         <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                          Acción correctiva: {item.correctiveAction}
+                          Causa raíz: {item.rootCauseAnalysis}
                         </div>
                       )}
+                      {item.correctiveAction && (
+                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                          Acción: {item.correctiveAction}
+                        </div>
+                      )}
+                      {item.followUpStatus && (
+                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                          Seguimiento: {FOLLOW_UP_STATUS_LABEL[item.followUpStatus]}
+                          {item.followUpNotes ? ` — ${item.followUpNotes}` : ""}
+                        </div>
+                      )}
+                      {item.effectivenessVerified !== null && (
+                        <div
+                          className={`text-xs mt-1 font-medium ${
+                            item.effectivenessVerified
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-amber-600 dark:text-amber-400"
+                          }`}
+                        >
+                          Efectividad {item.effectivenessVerified ? "verificada" : "no verificada"}
+                          {item.effectivenessNotes ? ` — ${item.effectivenessNotes}` : ""}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-6 py-4">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${NC_TYPE_STYLE[item.type]}`}
+                        title={NC_TYPE_LABEL[item.type]}
+                      >
+                        {item.type}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-slate-600 dark:text-slate-400">
+                      {SOURCE_TYPE_LABEL[item.sourceType]}
                     </td>
                     <td className="px-6 py-4">
                       <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${SEVERITY_STYLE[item.severity]}`}>
@@ -448,15 +609,86 @@ export default function NoConformidades() {
                     <td className="px-6 py-4 text-slate-600 dark:text-slate-400">{formatDate(item.createdAt)}</td>
                     <td className="px-6 py-4">
                       {item.status !== "cerrada" && (
-                        closingId === item.id ? (
-                          <div className="space-y-2 min-w-[220px]">
-                            <textarea
-                              rows={2}
-                              value={correctiveAction}
-                              onChange={(e) => setCorrectiveAction(e.target.value)}
-                              placeholder="Acción correctiva (requerida para cerrar)"
-                              className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-red-500 transition-all resize-none"
-                            />
+                        closingId === item.id && closeForm ? (
+                          <div className="space-y-2 min-w-[280px]">
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                Acción {item.type === "AP" ? "preventiva" : "correctiva"} *
+                              </label>
+                              <textarea
+                                rows={2}
+                                value={closeForm.correctiveAction}
+                                onChange={(e) => updateCloseForm("correctiveAction", e.target.value)}
+                                placeholder="Requerida para cerrar"
+                                className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-red-500 transition-all resize-none"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                Análisis de causa raíz
+                              </label>
+                              <textarea
+                                rows={2}
+                                value={closeForm.rootCauseAnalysis}
+                                onChange={(e) => updateCloseForm("rootCauseAnalysis", e.target.value)}
+                                placeholder="Causa identificada..."
+                                className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-red-500 transition-all resize-none"
+                              />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div className="space-y-1">
+                                <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                  Seguimiento
+                                </label>
+                                <select
+                                  value={closeForm.followUpStatus}
+                                  onChange={(e) => updateCloseForm("followUpStatus", e.target.value as FollowUpStatus | "")}
+                                  className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-2 py-1.5 text-xs outline-none"
+                                >
+                                  <option value="">Sin especificar</option>
+                                  <option value="cumplido">Cumplido</option>
+                                  <option value="no_cumplido">No cumplido</option>
+                                </select>
+                              </div>
+                              <div className="space-y-1">
+                                <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                  Efectividad verificada
+                                </label>
+                                <select
+                                  value={closeForm.effectivenessVerified === "" ? "" : String(closeForm.effectivenessVerified)}
+                                  onChange={(e) =>
+                                    updateCloseForm(
+                                      "effectivenessVerified",
+                                      e.target.value === "" ? "" : e.target.value === "true",
+                                    )
+                                  }
+                                  className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-2 py-1.5 text-xs outline-none"
+                                >
+                                  <option value="">Sin especificar</option>
+                                  <option value="true">Sí</option>
+                                  <option value="false">No</option>
+                                </select>
+                              </div>
+                            </div>
+                            <div className="space-y-1">
+                              <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                Notas de seguimiento / efectividad
+                              </label>
+                              <textarea
+                                rows={2}
+                                value={closeForm.followUpNotes}
+                                onChange={(e) => updateCloseForm("followUpNotes", e.target.value)}
+                                placeholder="Notas de seguimiento..."
+                                className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-red-500 transition-all resize-none mb-1"
+                              />
+                              <textarea
+                                rows={2}
+                                value={closeForm.effectivenessNotes}
+                                onChange={(e) => updateCloseForm("effectivenessNotes", e.target.value)}
+                                placeholder="Notas de verificación de efectividad..."
+                                className="w-full bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-2 py-1.5 text-xs outline-none focus:ring-2 focus:ring-red-500 transition-all resize-none"
+                              />
+                            </div>
                             {closeError && <p className="text-xs text-red-600 dark:text-red-400">{closeError}</p>}
                             <div className="flex gap-2">
                               <button

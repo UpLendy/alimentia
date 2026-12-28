@@ -53,6 +53,23 @@ const CARACTERISTICA_LABEL: Record<string, Record<string, string>> = {
 const CUMPLIMIENTO_LABEL: Record<string, string> = { cumple: "Cumple", no_cumple: "No Cumple", no_aplica: "No Aplica" };
 const ESTADO_LOCATIVO_LABEL: Record<string, string> = { B: "Bueno", R: "Regular", M: "Malo" };
 
+const PEST_TYPE_LABEL: Record<string, string> = {
+  cucaracha: "Cucaracha",
+  mosca: "Mosca",
+  hormiga: "Hormiga",
+  roedor: "Roedor",
+  otro: "Otro",
+};
+const PEST_LEVEL_LABEL: Record<string, string> = { A: "Ausencia", O: "Observó", E: "Evidencia" };
+
+const CRITERIOS_MATERIAS_PRIMAS = [
+  { key: "empaqueIntegro", label: "Empaque íntegro" },
+  { key: "aptoContactoAlimentos", label: "Apto contacto alimentos" },
+  { key: "rotuladoCompleto", label: "Rotulado completo" },
+  { key: "organolepticasOk", label: "Organolépticas" },
+  { key: "transporteHigienico", label: "Transporte higiénico" },
+];
+
 const CHECKLIST_HIGIENE = [
   { field: "uniformeLimpio", label: "Uniforme Limpio" },
   { field: "unasLimpias", label: "Uñas Cortas/Limpias" },
@@ -83,15 +100,52 @@ export function PayloadViewer({ formType, payload }: { formType: DailyFormType; 
     }
 
     case "plagas": {
-      const areas = (payload.areas as { area: string; evidencia: boolean }[]) ?? [];
+      const responsable = payload.responsable as string | undefined;
+      const areas =
+        (payload.areas as {
+          area: string;
+          evidencia: boolean;
+          hallazgos?: { tipo: string; nivel: string; cantidad?: number }[];
+          accionCorrectiva?: string;
+        }[]) ?? [];
+      const hasHallazgos = areas.some((a) => (a.hallazgos ?? []).length > 0);
       return (
-        <DataTable
-          head={["Área", "¿Evidencia de plagas?"]}
-          rows={areas.map((a) => [
-            a.area,
-            a.evidencia ? <span className="text-red-600 dark:text-red-400 font-semibold">Sí</span> : "No",
-          ])}
-        />
+        <div className="space-y-6">
+          {responsable && (
+            <FieldGrid>
+              <Field label="Responsable" value={responsable} />
+            </FieldGrid>
+          )}
+          <DataTable
+            head={
+              hasHallazgos
+                ? ["Área", "¿Evidencia de plagas?", "Hallazgos por tipo", "Acción correctiva"]
+                : ["Área", "¿Evidencia de plagas?"]
+            }
+            rows={areas.map((a) => {
+              const base = [
+                a.area,
+                a.evidencia ? <span className="text-red-600 dark:text-red-400 font-semibold">Sí</span> : "No",
+              ];
+              if (!hasHallazgos) return base;
+              const relevantes = (a.hallazgos ?? []).filter((h) => h.nivel !== "A");
+              return [
+                ...base,
+                relevantes.length > 0
+                  ? relevantes
+                      .map(
+                        (h) =>
+                          `${PEST_TYPE_LABEL[h.tipo] ?? h.tipo}: ${PEST_LEVEL_LABEL[h.nivel] ?? h.nivel}${
+                            h.cantidad !== undefined ? ` (${h.cantidad})` : ""
+                          }`,
+                      )
+                      .join(", ")
+                  : "—",
+                a.accionCorrectiva || "—",
+              ];
+            })}
+          />
+        </div>
       );
     }
 
@@ -120,6 +174,7 @@ export function PayloadViewer({ formType, payload }: { formType: DailyFormType; 
 
     case "residuos": {
       const cant = (key: string) => payload[key] as { cantidad: number; unidad: string } | undefined;
+      const disposicion = payload.disposicion as { depositoTemporal: boolean; emas: boolean } | undefined;
       return (
         <div className="space-y-6">
           <FieldGrid>
@@ -127,23 +182,46 @@ export function PayloadViewer({ formType, payload }: { formType: DailyFormType; 
           </FieldGrid>
           <FieldGrid>
             <Field label="Residuos Orgánicos (Verde)" value={cant("organicos") ? `${cant("organicos")!.cantidad} ${cant("organicos")!.unidad}` : "—"} />
-            <Field label="Residuos Aprovechables (Blanco)" value={cant("aprovechables") ? `${cant("aprovechables")!.cantidad} ${cant("aprovechables")!.unidad}` : "—"} />
+            <Field label="Residuos Aprovechables (Blanco)" value={cant("aprovechables") ? `${cant("aprovechables")!.cantidad} ${cant("aprovechables")!.unidad}` : "No registrado"} />
             <Field label="Residuos No Aprovechables (Negro)" value={cant("noAprovechables") ? `${cant("noAprovechables")!.cantidad} ${cant("noAprovechables")!.unidad}` : "—"} />
             <Field label="Aceite Usado (Litros)" value={payload.aceiteUsadoLitros !== undefined ? `${payload.aceiteUsadoLitros} L` : "No registrado"} />
+            <Field label="Residuos Especiales" value={cant("especiales") ? `${cant("especiales")!.cantidad} ${cant("especiales")!.unidad}` : "No registrado"} />
+            <Field
+              label="Disposición"
+              value={
+                disposicion
+                  ? [disposicion.depositoTemporal && "Depósito temporal propio", disposicion.emas && "EMAS"]
+                      .filter(Boolean)
+                      .join(" + ") || "—"
+                  : "No registrada"
+              }
+            />
           </FieldGrid>
         </div>
       );
     }
 
     case "materias_primas": {
-      const productos = (payload.productos as {
-        producto: string;
-        loteOVencimiento?: string;
-        cantidad: string;
-        temperatura?: number;
-        empaqueOk: boolean;
-        estado: "ok" | "rechazado";
-      }[]) ?? [];
+      const productos =
+        (payload.productos as {
+          producto: string;
+          loteOVencimiento?: string;
+          lote?: string;
+          fechaVencimiento?: string;
+          cantidad: string;
+          temperatura?: number | "no_aplica";
+          empaqueOk: boolean;
+          empaqueIntegro?: string;
+          aptoContactoAlimentos?: string;
+          rotuladoCompleto?: string;
+          organolepticasOk?: string;
+          transporteHigienico?: string;
+          observaciones?: string;
+          estado: "ok" | "rechazado";
+        }[]) ?? [];
+      const hasCriterios = productos.some((p) =>
+        CRITERIOS_MATERIAS_PRIMAS.some((c) => (p as Record<string, unknown>)[c.key] !== undefined),
+      );
       return (
         <div className="space-y-6">
           <FieldGrid>
@@ -152,19 +230,52 @@ export function PayloadViewer({ formType, payload }: { formType: DailyFormType; 
             <Field label="Responsable" value={payload.responsable as string} />
           </FieldGrid>
           <DataTable
-            head={["Producto", "Lote/Venc.", "Cant.", "Temp (°C)", "Empaque OK", "Estado"]}
-            rows={productos.map((p) => [
-              p.producto,
-              p.loteOVencimiento || "—",
-              p.cantidad,
-              p.temperatura !== undefined ? `${p.temperatura}°C` : "—",
-              p.empaqueOk ? "Sí" : "No",
-              p.estado === "rechazado" ? (
-                <span className="text-red-600 dark:text-red-400 font-semibold">Rechazado</span>
-              ) : (
-                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Aceptado</span>
-              ),
-            ])}
+            head={[
+              "Producto",
+              "Lote",
+              "Vencimiento",
+              "Cant.",
+              "Temp (°C)",
+              "Empaque OK",
+              ...(hasCriterios ? ["Criterios no conformes", "Observaciones"] : []),
+              "Estado",
+            ]}
+            rows={productos.map((p) => {
+              const base = [
+                p.producto,
+                p.lote || p.loteOVencimiento || "—",
+                p.fechaVencimiento || "—",
+                p.cantidad,
+                p.temperatura === undefined ? "—" : p.temperatura === "no_aplica" ? "No aplica" : `${p.temperatura}°C`,
+                p.empaqueOk ? "Sí" : "No",
+              ];
+              const rest = hasCriterios
+                ? (() => {
+                    const noCumple = CRITERIOS_MATERIAS_PRIMAS.filter(
+                      (c) => (p as Record<string, unknown>)[c.key] === "no_cumple",
+                    );
+                    return [
+                      noCumple.length > 0 ? (
+                        <span className="text-red-600 dark:text-red-400 font-medium">
+                          {noCumple.map((c) => c.label).join(", ")}
+                        </span>
+                      ) : (
+                        "Cumple todos"
+                      ),
+                      p.observaciones || "—",
+                    ];
+                  })()
+                : [];
+              return [
+                ...base,
+                ...rest,
+                p.estado === "rechazado" ? (
+                  <span className="text-red-600 dark:text-red-400 font-semibold">Rechazado</span>
+                ) : (
+                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Aceptado</span>
+                ),
+              ];
+            })}
           />
         </div>
       );

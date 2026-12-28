@@ -20,6 +20,9 @@ export default function FormatoResiduos() {
   const [aprovechables, setAprovechables] = useState<Cantidad>({ cantidad: "", unidad: "bolsas" });
   const [noAprovechables, setNoAprovechables] = useState<Cantidad>({ cantidad: "", unidad: "bolsas" });
   const [aceiteUsadoLitros, setAceiteUsadoLitros] = useState("");
+  const [especiales, setEspeciales] = useState<Cantidad>({ cantidad: "", unidad: "bolsas" });
+  const [disposicionDepositoTemporal, setDisposicionDepositoTemporal] = useState(false);
+  const [disposicionEmas, setDisposicionEmas] = useState(false);
   const [encargado, setEncargado] = useState("");
   const [observations, setObservations] = useState("");
 
@@ -49,6 +52,11 @@ export default function FormatoResiduos() {
         aprovechables: { cantidad: Number(aprovechables.cantidad), unidad: aprovechables.unidad },
         noAprovechables: { cantidad: Number(noAprovechables.cantidad), unidad: noAprovechables.unidad },
         aceiteUsadoLitros: aceiteUsadoLitros ? Number(aceiteUsadoLitros) : undefined,
+        especiales: especiales.cantidad ? { cantidad: Number(especiales.cantidad), unidad: especiales.unidad } : undefined,
+        disposicion:
+          disposicionDepositoTemporal || disposicionEmas
+            ? { depositoTemporal: disposicionDepositoTemporal, emas: disposicionEmas }
+            : undefined,
         encargado,
       },
     });
@@ -213,6 +221,51 @@ export default function FormatoResiduos() {
                 </div>
               </div>
             </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Residuos Especiales (opcional)</label>
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  placeholder="Cantidad"
+                  value={especiales.cantidad}
+                  onChange={(e) => setEspeciales((prev) => ({ ...prev, cantidad: e.target.value }))}
+                  className="flex-1 bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-slate-500 outline-none transition-all"
+                />
+                <select
+                  value={especiales.unidad}
+                  onChange={(e) => setEspeciales((prev) => ({ ...prev, unidad: e.target.value as Unidad }))}
+                  className="bg-slate-50 dark:bg-slate-800 border border-border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-slate-500 outline-none"
+                >
+                  <option value="bolsas">Bolsas</option>
+                  <option value="kg">Kg</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Disposición (opcional)</label>
+          <div className="flex flex-wrap gap-6">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={disposicionDepositoTemporal}
+                onChange={(e) => setDisposicionDepositoTemporal(e.target.checked)}
+                className="w-4 h-4 text-slate-700 rounded focus:ring-slate-500 cursor-pointer"
+              />
+              <span className="text-sm text-slate-700 dark:text-slate-300">Depósito temporal propio</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={disposicionEmas}
+                onChange={(e) => setDisposicionEmas(e.target.checked)}
+                className="w-4 h-4 text-slate-700 rounded focus:ring-slate-500 cursor-pointer"
+              />
+              <span className="text-sm text-slate-700 dark:text-slate-300">EMAS (empresa de aseo externa)</span>
+            </label>
           </div>
         </div>
 

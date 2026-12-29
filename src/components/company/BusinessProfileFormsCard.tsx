@@ -37,6 +37,11 @@ const DAILY_FORM_LABELS: Record<DailyFormType, string> = {
   transporte: "Inspección de Transporte",
   instalaciones: "Inspección Locativa",
   equipos: "Estado de Equipos",
+  tanque_agua: "Limpieza del Tanque de Agua",
+  devoluciones: "Control de Devoluciones",
+  despachos: "Despacho de Producto",
+  mantenimiento: "Mantenimiento de Equipos",
+  inspeccion_barreras: "Inspección de Barreras e Instalaciones",
 };
 
 const DAILY_FORM_ORDER: DailyFormType[] = [
@@ -50,6 +55,11 @@ const DAILY_FORM_ORDER: DailyFormType[] = [
   "transporte",
   "instalaciones",
   "equipos",
+  "tanque_agua",
+  "devoluciones",
+  "despachos",
+  "mantenimiento",
+  "inspeccion_barreras",
 ];
 
 interface ToggleSwitchProps {

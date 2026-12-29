@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ClipboardList, Thermometer, Bug, Droplets, Trash2, Box, ChevronRight, UserCheck, PackageOpen, Truck, Building2, Microwave, History } from "lucide-react";
+import { ClipboardList, Thermometer, Bug, Droplets, Trash2, Box, ChevronRight, UserCheck, PackageOpen, Truck, Building2, Microwave, History, Waves, Undo2, PackageCheck, Wrench, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { api, type CompanyDailyFormStatus, type DailyFormType } from "@/lib/api";
@@ -105,6 +105,56 @@ const formatos = [
     icon: Microwave,
     color: "bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400",
     href: "/formatos/equipos",
+    pending: false
+  },
+  {
+    id: "tanque_agua",
+    formType: "tanque_agua" as DailyFormType,
+    name: "Limpieza del Tanque de Agua",
+    desc: "Desinfección periódica del tanque de almacenamiento.",
+    icon: Waves,
+    color: "bg-sky-100 text-sky-600 dark:bg-sky-900/30 dark:text-sky-400",
+    href: "/formatos/tanque-agua",
+    pending: false
+  },
+  {
+    id: "devoluciones",
+    formType: "devoluciones" as DailyFormType,
+    name: "Control de Devoluciones",
+    desc: "Registro de producto devuelto y su disposición final.",
+    icon: Undo2,
+    color: "bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400",
+    href: "/formatos/devoluciones",
+    pending: false
+  },
+  {
+    id: "despachos",
+    formType: "despachos" as DailyFormType,
+    name: "Despacho de Producto",
+    desc: "Trazabilidad de los despachos a clientes y destinos.",
+    icon: PackageCheck,
+    color: "bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400",
+    href: "/formatos/despachos",
+    pending: false
+  },
+  {
+    id: "mantenimiento",
+    formType: "mantenimiento" as DailyFormType,
+    name: "Mantenimiento de Equipos",
+    desc: "Mantenimiento preventivo y correctivo de equipos.",
+    icon: Wrench,
+    color: "bg-yellow-100 text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400",
+    href: "/formatos/mantenimiento",
+    pending: false
+  },
+  {
+    id: "inspeccion_barreras",
+    formType: "inspeccion_barreras" as DailyFormType,
+    name: "Inspección de Barreras e Instalaciones",
+    desc: "Inspección semanal de barreras físicas y estado locativo.",
+    icon: ShieldCheck,
+    color: "bg-teal-100 text-teal-600 dark:bg-teal-900/30 dark:text-teal-400",
+    href: "/formatos/inspeccion-barreras",
     pending: false
   },
 ];

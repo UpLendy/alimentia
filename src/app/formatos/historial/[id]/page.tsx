@@ -105,7 +105,7 @@ export default function DetalleHistorialFormato() {
               <div>
                 <dt className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide">Diligenciado por</dt>
                 <dd className="font-medium text-slate-900 dark:text-white">
-                  {getResponsableLabel(form.formType, form.payload, form.submittedBy)}
+                  {getResponsableLabel(form.submittedByName)}
                 </dd>
               </div>
             </div>

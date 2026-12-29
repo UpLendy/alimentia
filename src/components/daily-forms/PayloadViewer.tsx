@@ -62,6 +62,13 @@ const PEST_TYPE_LABEL: Record<string, string> = {
 };
 const PEST_LEVEL_LABEL: Record<string, string> = { A: "Ausencia", O: "Observó", E: "Evidencia" };
 
+const DISPOSICION_FINAL_LABEL: Record<string, string> = {
+  destruccion: "Destrucción",
+  reproceso: "Reproceso",
+  reingreso_inventario: "Reingreso a inventario",
+  otro: "Otro",
+};
+
 const CRITERIOS_MATERIAS_PRIMAS = [
   { key: "empaqueIntegro", label: "Empaque íntegro" },
   { key: "aptoContactoAlimentos", label: "Apto contacto alimentos" },
@@ -369,6 +376,127 @@ export function PayloadViewer({ formType, payload }: { formType: DailyFormType; 
               eq.buenEstado ? "Cumple" : <span className="text-red-600 dark:text-red-400 font-semibold">No Cumple</span>,
               eq.requiereMantenimiento ? <span className="text-red-600 dark:text-red-400 font-semibold">Sí</span> : "No",
               eq.productoLimpieza || "—",
+            ])}
+          />
+        </div>
+      );
+    }
+
+    case "tanque_agua": {
+      return (
+        <div className="space-y-6">
+          <FieldGrid>
+            <Field label="Desinfectante" value={payload.desinfectante as string} />
+            <Field label="Componente Activo" value={payload.componenteActivo as string} />
+            <Field
+              label="Cantidad de Desinfectante"
+              value={
+                payload.cantidadDesinfectante
+                  ? `${(payload.cantidadDesinfectante as { cantidad: number; unidad: string }).cantidad} ${(payload.cantidadDesinfectante as { cantidad: number; unidad: string }).unidad}`
+                  : "—"
+              }
+            />
+          </FieldGrid>
+          <FieldGrid>
+            <Field label="Cantidad de Agua (Litros)" value={payload.cantidadAguaLitros !== undefined ? `${payload.cantidadAguaLitros} L` : "—"} />
+            <Field label="Responsable de la Limpieza" value={payload.responsableLimpieza as string} />
+            <Field label="Responsable de la Verificación" value={payload.responsableVerificacion as string} />
+          </FieldGrid>
+        </div>
+      );
+    }
+
+    case "devoluciones": {
+      const items =
+        (payload.items as {
+          producto: string;
+          cantidadDevuelta: string;
+          lote?: string;
+          fechaVencimiento?: string;
+          causa: string;
+          disposicionFinal: "destruccion" | "reproceso" | "reingreso_inventario" | "otro";
+          observaciones?: string;
+        }[]) ?? [];
+      return (
+        <div className="space-y-6">
+          <FieldGrid>
+            <Field label="Responsable" value={payload.responsable as string} />
+            <Field label="Verificado Por" value={(payload.verificadoPor as string) || "—"} />
+          </FieldGrid>
+          <DataTable
+            head={["Producto", "Cantidad", "Lote", "Vencimiento", "Causa", "Disposición Final", "Observaciones"]}
+            rows={items.map((it) => [
+              it.producto,
+              it.cantidadDevuelta,
+              it.lote || "—",
+              it.fechaVencimiento || "—",
+              it.causa,
+              DISPOSICION_FINAL_LABEL[it.disposicionFinal] ?? it.disposicionFinal,
+              it.observaciones || "—",
+            ])}
+          />
+        </div>
+      );
+    }
+
+    case "despachos": {
+      const items =
+        (payload.items as { cliente: string; producto: string; lote: string; cantidad: string; responsable: string }[]) ?? [];
+      return (
+        <div className="space-y-6">
+          <FieldGrid>
+            <Field label="Verificado Por" value={(payload.verificadoPor as string) || "—"} />
+          </FieldGrid>
+          <DataTable
+            head={["Cliente / Destino", "Producto", "Lote", "Cantidad", "Responsable"]}
+            rows={items.map((it) => [it.cliente, it.producto, it.lote, it.cantidad, it.responsable])}
+          />
+        </div>
+      );
+    }
+
+    case "mantenimiento": {
+      const items =
+        (payload.items as {
+          tipo: "preventivo" | "correctivo";
+          equipo: string;
+          descripcion: string;
+          encargado: string;
+          observaciones?: string;
+        }[]) ?? [];
+      return (
+        <div className="space-y-6">
+          <DataTable
+            head={["Tipo", "Equipo", "Descripción", "Encargado", "Observaciones"]}
+            rows={items.map((it) => [
+              it.tipo === "correctivo" ? "Correctivo" : "Preventivo",
+              it.equipo,
+              it.descripcion,
+              it.encargado,
+              it.observaciones || "—",
+            ])}
+          />
+        </div>
+      );
+    }
+
+    case "inspeccion_barreras": {
+      const items = (payload.items as { elemento: string; conforme: boolean; accionCorrectiva?: string }[]) ?? [];
+      return (
+        <div className="space-y-6">
+          <FieldGrid>
+            <Field label="Responsable" value={payload.responsable as string} />
+          </FieldGrid>
+          <DataTable
+            head={["Ítem", "Conforme", "Acción Correctiva"]}
+            rows={items.map((it) => [
+              it.elemento,
+              it.conforme ? (
+                "Conforme"
+              ) : (
+                <span className="text-red-600 dark:text-red-400 font-semibold">No Conforme</span>
+              ),
+              it.accionCorrectiva || "—",
             ])}
           />
         </div>

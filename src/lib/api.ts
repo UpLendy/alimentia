@@ -179,7 +179,12 @@ export type DailyFormType =
   | "almacenamiento"
   | "transporte"
   | "instalaciones"
-  | "equipos";
+  | "equipos"
+  | "tanque_agua"
+  | "devoluciones"
+  | "despachos"
+  | "mantenimiento"
+  | "inspeccion_barreras";
 
 export type DailyFormShift = "manana" | "tarde" | "noche";
 
@@ -199,6 +204,7 @@ export interface DailyForm {
   formDate: string;
   shift: string | null;
   submittedBy: string | null;
+  submittedByName: string | null;
   payload: Record<string, unknown>;
   observations: string | null;
   createdAt: string;

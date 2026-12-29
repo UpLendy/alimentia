@@ -9,6 +9,11 @@ import {
   Truck,
   Building2,
   Microwave,
+  Waves,
+  Undo2,
+  PackageCheck,
+  Wrench,
+  ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 import type { DailyFormType } from "./api";
@@ -34,6 +39,11 @@ export const DAILY_FORM_META: DailyFormMeta[] = [
   { formType: "transporte", name: "Inspección de Transporte", icon: Truck, color: "bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400" },
   { formType: "instalaciones", name: "Inspección Locativa", icon: Building2, color: "bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400" },
   { formType: "equipos", name: "Estado de Equipos", icon: Microwave, color: "bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400" },
+  { formType: "tanque_agua", name: "Limpieza del Tanque de Agua", icon: Waves, color: "bg-sky-100 text-sky-600 dark:bg-sky-900/30 dark:text-sky-400" },
+  { formType: "devoluciones", name: "Control de Devoluciones", icon: Undo2, color: "bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400" },
+  { formType: "despachos", name: "Despacho de Producto", icon: PackageCheck, color: "bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400" },
+  { formType: "mantenimiento", name: "Mantenimiento de Equipos", icon: Wrench, color: "bg-yellow-100 text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400" },
+  { formType: "inspeccion_barreras", name: "Inspección de Barreras e Instalaciones", icon: ShieldCheck, color: "bg-teal-100 text-teal-600 dark:bg-teal-900/30 dark:text-teal-400" },
 ];
 
 export function getDailyFormMeta(formType: DailyFormType): DailyFormMeta {
@@ -47,23 +57,6 @@ export function shiftLabel(shift: string | null): string {
   return SHIFT_LABELS[shift] ?? shift;
 }
 
-// submittedBy es un userId (uuid) sin endpoint de resolución a nombre en el
-// backend hoy. La mayoría de los 10 formatos ya capturan quién lo diligenció
-// como texto libre dentro del propio payload (responsable/auditor/encargado)
-// — se usa eso, que es más útil para auditoría que un id.
-const RESPONSABLE_FIELD_BY_TYPE: Partial<Record<DailyFormType, string>> = {
-  temperatura: "responsable",
-  agua: "responsable",
-  residuos: "encargado",
-  materias_primas: "responsable",
-  higiene: "auditor",
-  equipos: "responsable",
-};
-
-export function getResponsableLabel(formType: DailyFormType, payload: Record<string, unknown>, submittedBy: string | null): string {
-  const field = RESPONSABLE_FIELD_BY_TYPE[formType];
-  const value = field ? payload[field] : undefined;
-  if (typeof value === "string" && value.trim()) return value;
-  if (submittedBy) return `Usuario ${submittedBy.slice(0, 8)}`;
-  return "No disponible";
+export function getResponsableLabel(submittedByName: string | null): string {
+  return submittedByName ?? "Usuario eliminado";
 }

@@ -230,7 +230,7 @@ export default function HistorialFormatos() {
                         </span>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">{shiftLabel(form.shift)}</td>
-                      <td className="px-4 py-3">{getResponsableLabel(form.formType, form.payload, form.submittedBy)}</td>
+                      <td className="px-4 py-3">{getResponsableLabel(form.submittedByName)}</td>
                       {showSedeFilter && (
                         <td className="px-4 py-3 whitespace-nowrap">{sedeNameById.get(form.sedeId) ?? "—"}</td>
                       )}
